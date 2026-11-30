@@ -1,28 +1,29 @@
 import { useEffect, useState } from "react";
-import { getUserProfile } from "../services/user";
-import { useNavigate } from "react-router";
-import { ROUTE_PATHS } from "../utils/constants";
+import { Alert, Badge, Col, Row } from "react-bootstrap";
 import Loading from "../components/Loading";
-import { Col, Image, Row } from "react-bootstrap";
+import { getErrorMessage } from "../services/api";
+import { getMe } from "../services/user";
 
 function Profile() {
-  const navigate = useNavigate();
-  const [userInfo, setUserInfo] = useState(undefined);
+  const [user, setUser] = useState(undefined);
+  const [error, setError] = useState("");
 
+  // GET /api/v1/usuarios/me → el backend sabe quién soy por el token
   useEffect(() => {
-    getUserProfile()
-      .then((user) => {
-        setUserInfo(user);
-      })
-      .catch((err) => {
-        console.error(err.message);
-        navigate(ROUTE_PATHS.HOME);
-      });
+    getMe()
+      .then(setUser)
+      .catch((err) => setError(getErrorMessage(err)));
   }, []);
 
-  if (userInfo === undefined) {
-    return <Loading />;
-  }
+  if (error) return <Alert variant="danger">{error}</Alert>;
+  if (user === undefined) return <Loading />;
+
+  const dato = (titulo, valor) => (
+    <Col xs={12} sm={6} className="mb-3">
+      <small className="text-muted d-block">{titulo}</small>
+      <strong>{valor}</strong>
+    </Col>
+  );
 
   return (
     <>
@@ -30,41 +31,29 @@ function Profile() {
       <hr />
       <Row className="mt-4">
         <Col xs={12} sm={4} className="text-center mb-4">
-          <Image
-            className="object-fit-cover"
-            src={userInfo.profilePicture}
-            alt={`Foto de perfil de ${userInfo.name}`}
-            width={140}
-            height={140}
-            roundedCircle
-          />
+          <div
+            className="bg-primary text-white rounded-circle d-inline-flex align-items-center justify-content-center fs-1"
+            style={{ width: 140, height: 140 }}
+            aria-hidden="true"
+          >
+            {user.nombre.charAt(0)}
+          </div>
         </Col>
         <Col xs={12} sm={8}>
-          <h4>{userInfo.name} {userInfo.lastname}</h4>
-          <p className="text-muted mb-4">{userInfo.email}</p>
-
+          <h4>
+            {user.nombre} {user.apellidos} <Badge bg="secondary">{user.role}</Badge>
+          </h4>
+          <p className="text-muted mb-4">{user.correo}</p>
           <Row>
-            <Col xs={6} className="mb-3">
-              <small className="text-muted d-block">Cliente desde</small>
-              <strong>{userInfo.memberSince}</strong>
-            </Col>
-            <Col xs={6} className="mb-3">
-              <small className="text-muted d-block">Pedidos realizados</small>
-              <strong>{userInfo.totalOrders}</strong>
-            </Col>
-            <Col xs={6} className="mb-3">
-              <small className="text-muted d-block">Categoría favorita</small>
-              <strong>{userInfo.favoriteCategory}</strong>
-            </Col>
-            <Col xs={6} className="mb-3">
-              <small className="text-muted d-block">Fecha de nacimiento</small>
-              <strong>{userInfo.birthDate}</strong>
-            </Col>
+            {dato("RUN", user.run)}
+            {dato("Región", user.region)}
+            {dato("Comuna", user.comuna)}
+            {dato("Dirección", user.direccion)}
           </Row>
         </Col>
       </Row>
     </>
-  )
+  );
 }
 
 export default Profile;
