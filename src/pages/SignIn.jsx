@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { Form, Button, Container, Row, Col, Alert } from "react-bootstrap";
+import { Form, Container, Row, Col, Alert } from "react-bootstrap";
 import LoadingButton from "../components/LoadingButton";
-import { signIn as apiSignIn } from "../services/auth";
+import { login } from "../services/auth";
+import { getErrorMessage } from "../services/api";
 import { useSession } from "../hooks/useSession";
 import { NavLink, useNavigate, useSearchParams } from "react-router";
 import { ROUTE_PATHS } from "../utils/constants";
@@ -15,6 +16,7 @@ function SignIn() {
 
   const { isLogged, signIn } = useSession();
 
+  // Si ya hay sesión (por ejemplo, después de iniciarla), se va al inicio
   useEffect(() => {
     if (isLogged) {
       navigate(ROUTE_PATHS.HOME);
@@ -22,19 +24,21 @@ function SignIn() {
   }, [isLogged, navigate]);
 
   const handleSubmit = async () => {
-
     if (!username || !password) {
       setError("Por favor ingresa tu correo y contraseña");
       return;
     }
 
     setError("");
-    return apiSignIn(username, password)
-      .then((user) => {
-        signIn(user);
+    // Llama al backend: POST /api/v1/auth/login → devuelve { token, usuario }
+    return login(username, password)
+      .then((data) => {
+        // Guarda el token y los datos del usuario en localStorage (sesión persistente)
+        signIn(data);
       })
       .catch((err) => {
-        setError(err.message);
+        // Muestra el mensaje que envía el backend (ej. "Correo o contraseña incorrectos")
+        setError(getErrorMessage(err));
       });
   };
 
@@ -44,6 +48,7 @@ function SignIn() {
         <Col xs={12} sm={8} md={6} lg={4}>
           <h2 className="text-center mb-4">Iniciar Sesión</h2>
           {searchParams.get("registrado") && !error && <Alert variant="success">Cuenta creada. Ya puedes iniciar sesión.</Alert>}
+          {searchParams.get("expirada") && !error && <Alert variant="warning">Tu sesión expiró. Vuelve a iniciar sesión.</Alert>}
           {error && <Alert variant="danger">{error}</Alert>}
           <Form>
             <Form.Group controlId="formUsername" className="mb-3">
@@ -73,8 +78,12 @@ function SignIn() {
               className="w-100"
             />
           </Form>
-          <p className="text-center mt-4">¿No tienes cuenta? <NavLink to={ROUTE_PATHS.REGISTER}>Crear cuenta</NavLink></p>
-          <h5 className="text-center"><NavLink to={ROUTE_PATHS.HOME}>Volver a la página principal</NavLink></h5>
+          <p className="text-center mt-4">
+            ¿No tienes cuenta? <NavLink to={ROUTE_PATHS.REGISTER}>Crear cuenta</NavLink>
+          </p>
+          <h5 className="text-center">
+            <NavLink to={ROUTE_PATHS.HOME}>Volver a la página principal</NavLink>
+          </h5>
         </Col>
       </Row>
     </Container>
