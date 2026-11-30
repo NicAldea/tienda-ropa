@@ -3,13 +3,14 @@ import { Alert, Button, Image, Table } from "react-bootstrap";
 import { NavLink } from "react-router";
 import { useCart } from "../context/CartContext";
 import { useSession } from "../hooks/useSession";
-import { purchaseItems } from "../services/products";
+import { comprar } from "../services/boletas";
+import { getErrorMessage } from "../services/api";
 import { ROUTE_PATHS } from "../utils/constants";
 import { formatPrice } from "../utils/formatters";
 
 function Cart() {
   const { items, total, count, changeQuantity, removeFromCart, clearCart } = useCart();
-  const { isLogged } = useSession();
+  const { isLogged, hasRole } = useSession();
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
 
@@ -19,13 +20,18 @@ function Cart() {
       setError("Debes iniciar sesión para comprar.");
       return;
     }
-    // La compra descuenta el stock de cada prenda en el archivo de datos
-    purchaseItems(items)
-      .then(() => {
-        setOrder({ number: Date.now().toString().slice(-6), total, items });
+    // Y solo los roles cliente o admin (el vendedor no compra)
+    if (!hasRole("cliente", "admin")) {
+      setError("Tu cuenta no tiene permiso para comprar.");
+      return;
+    }
+    // La compra se envía al backend: valida y descuenta el stock en la base de datos
+    comprar(items)
+      .then((boleta) => {
+        setOrder({ number: boleta.id, total: boleta.total, items });
         clearCart();
       })
-      .catch((err) => setError(err.message));
+      .catch((err) => setError(getErrorMessage(err)));
   };
 
   if (order) {
@@ -33,7 +39,9 @@ function Cart() {
       <Alert variant="success">
         <Alert.Heading>¡Compra realizada! Orden #{order.number}</Alert.Heading>
         <ul className="mb-2">
-          {order.items.map((i) => <li key={i.id}>{i.quantity} × {i.name}</li>)}
+          {order.items.map((i) => (
+            <li key={i.id}>{i.quantity} × {i.name}</li>
+          ))}
         </ul>
         Total pagado: {formatPrice(order.total)}
       </Alert>
@@ -62,23 +70,48 @@ function Cart() {
       )}
       <Table responsive hover className="align-middle">
         <thead>
-          <tr><th>Imagen</th><th>Prenda</th><th>Precio</th><th>Cantidad</th><th>Subtotal</th><th>Acciones</th></tr>
+          <tr>
+            <th>Imagen</th>
+            <th>Prenda</th>
+            <th>Precio</th>
+            <th>Cantidad</th>
+            <th>Subtotal</th>
+            <th>Acciones</th>
+          </tr>
         </thead>
         <tbody>
           {items.map((i) => (
             <tr key={i.id}>
-              <td><Image src={i.image} alt={i.name} width={60} height={60} className="object-fit-cover" rounded /></td>
+              <td>
+                <Image src={i.image} alt={i.name} width={60} height={60} className="object-fit-cover" rounded />
+              </td>
               <td>{i.name}</td>
               <td>{formatPrice(i.price)}</td>
               <td>
                 <div className="d-flex align-items-center gap-2">
-                  <Button size="sm" variant="outline-primary" aria-label={`Restar ${i.name}`} onClick={() => changeQuantity(i.id, i.quantity - 1)}>−</Button>
+                  <Button
+                    size="sm"
+                    variant="outline-primary"
+                    aria-label={`Restar ${i.name}`}
+                    onClick={() => changeQuantity(i.id, i.quantity - 1)}
+                  >
+                    −
+                  </Button>
                   <span data-testid={`cantidad-${i.id}`}>{i.quantity}</span>
-                  <Button size="sm" variant="outline-primary" aria-label={`Sumar ${i.name}`} onClick={() => changeQuantity(i.id, i.quantity + 1)}>+</Button>
+                  <Button
+                    size="sm"
+                    variant="outline-primary"
+                    aria-label={`Sumar ${i.name}`}
+                    onClick={() => changeQuantity(i.id, i.quantity + 1)}
+                  >
+                    +
+                  </Button>
                 </div>
               </td>
               <td>{formatPrice(i.price * i.quantity)}</td>
-              <td><Button size="sm" variant="danger" onClick={() => removeFromCart(i.id)}>Eliminar</Button></td>
+              <td>
+                <Button size="sm" variant="danger" onClick={() => removeFromCart(i.id)}>Eliminar</Button>
+              </td>
             </tr>
           ))}
         </tbody>
